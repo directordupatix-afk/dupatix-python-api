@@ -1,0 +1,9 @@
+name = "dupatix-python-api"
+main = "src/entry.py"
+compatibility_date = "2026-12-09"
+compatibility_flags = ["python_workers"]
+
+workers_dev = true
+
+[observability]
+enabled = true
