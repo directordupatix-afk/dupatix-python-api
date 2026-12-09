@@ -61,7 +61,7 @@ class Default(WorkerEntrypoint):
                 "success": True,
                 "status": "online",
                 "service": "dupatix-python-api",
-                "version": "2.1.0"
+                "version": "2.2.0"
             }, origin=origin)
 
         if path != "/api/chat":
@@ -133,7 +133,9 @@ class Default(WorkerEntrypoint):
                     "success": False,
                     "error": {
                         "code": "RATE_LIMITED",
-                        "message": "Too many AI requests. Please try again in a minute."
+                        "message": "You have reached the temporary AI request limit. Please try again in approximately one minute. Meanwhile, you can explore our quick questions for instant answers.",
+                        "retryable": True,
+                        "retry_after_seconds": 60
                     }
                 }, 429, origin)
 
