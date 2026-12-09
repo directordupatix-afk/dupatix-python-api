@@ -1,0 +1,20 @@
+[project]
+name = "dupatix-python-api"
+version = "1.0.0"
+description = "Dupatix Technologies Python backend for Google Gemini AI"
+requires-python = ">=3.12"
+dependencies = [
+    "workers-py"
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "workers-py"
+]
