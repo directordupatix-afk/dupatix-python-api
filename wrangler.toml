@@ -12,5 +12,5 @@ name = "GEMINI_RATE_LIMITER"
 namespace_id = "1001"
 
 [ratelimits.simple]
-limit = 5
+limit = 10
 period = 60
