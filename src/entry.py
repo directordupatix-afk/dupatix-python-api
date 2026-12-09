@@ -1,5 +1,53 @@
-from workers import WorkerEntrypoint, Response
+import json
 from urllib.parse import urlparse
+
+from workers import WorkerEntrypoint, Response
+from js import fetch as js_fetch, Object
+from pyodide.ffi import to_js
+
+
+MODEL = "gemini-3.8-flash"
+
+GEMINI_URL = (
+    "https://generativelanguage.googleapis.com/"
+    f"v1beta/models/{MODEL}:generateContent"
+)
+
+ALLOWED_ORIGIN = "https://www.dupatix.com"
+
+LANGUAGES = {
+    "en": "English",
+    "te": "Telugu",
+    "kn": "Kannada",
+    "hi": "Hindi",
+    "bn": "Bengali",
+    "es": "Spanish",
+    "zh": "Simplified Chinese",
+    "zh-CN": "Simplified Chinese",
+}
+
+
+def cors_headers(origin):
+    headers = {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "Vary": "Origin",
+    }
+
+    if origin == ALLOWED_ORIGIN:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+        headers["Access-Control-Allow-Headers"] = "Content-Type"
+
+    return headers
+
+
+def json_response(data, status=200, origin=""):
+    return Response.json(
+        data,
+        status=status,
+        headers=cors_headers(origin)
+    )
 
 
 class Default(WorkerEntrypoint):
@@ -8,33 +56,208 @@ class Default(WorkerEntrypoint):
 
         path = urlparse(request.url).path
         method = request.method
+        origin = request.headers.get("Origin") or ""
 
-        # Backend health endpoint
+        if method == "OPTIONS":
+            if path == "/api/chat" and origin == ALLOWED_ORIGIN:
+                return Response(
+                    "",
+                    status=204,
+                    headers=cors_headers(origin)
+                )
+
+            return json_response(
+                {"success": False, "error": {
+                    "code": "FORBIDDEN",
+                    "message": "Origin not allowed"
+                }},
+                403,
+                origin
+            )
+
         if path == "/api/health" and method == "GET":
-            return Response.json({
+            return json_response({
                 "success": True,
                 "status": "online",
                 "service": "dupatix-python-api",
-                "version": "1.0.0",
-                "message": "Dupatix Python backend is running"
-            })
+                "version": "2.0.0"
+            }, origin=origin)
 
-        # Gemini AI endpoint
-        # Will be implemented in the next stage
-        if path == "/api/chat" and method == "POST":
-            return Response.json({
+        if path != "/api/chat":
+            return json_response({
                 "success": False,
                 "error": {
-                    "code": "AI_NOT_CONFIGURED",
-                    "message": "Gemini backend integration is pending."
+                    "code": "NOT_FOUND",
+                    "message": "Endpoint not found"
                 }
-            }, status=503)
+            }, 404, origin)
 
-        # Unknown endpoints
-        return Response.json({
-            "success": False,
-            "error": {
-                "code": "NOT_FOUND",
-                "message": "API endpoint not found"
+        if method != "POST":
+            return json_response({
+                "success": False,
+                "error": {
+                    "code": "METHOD_NOT_ALLOWED",
+                    "message": "Use POST"
+                }
+            }, 405, origin)
+
+        # Reject browser requests from other origins.
+        # This is not a substitute for rate limiting.
+        if origin and origin != ALLOWED_ORIGIN:
+            return json_response({
+                "success": False,
+                "error": {
+                    "code": "FORBIDDEN",
+                    "message": "Origin not allowed"
+                }
+            }, 403, origin)
+
+        try:
+            content_type = request.headers.get("Content-Type") or ""
+
+            if "application/json" not in content_type.lower():
+                return json_response({
+                    "success": False,
+                    "error": {
+                        "code": "INVALID_CONTENT_TYPE",
+                        "message": "JSON is required"
+                    }
+                }, 415, origin)
+
+            body = await request.json()
+
+            if not isinstance(body, dict):
+                raise ValueError("Invalid request")
+
+            message = body.get("message", "")
+            language = body.get("language", "en")
+
+            if not isinstance(message, str):
+                raise ValueError("Invalid message")
+
+            message = message.strip()
+
+            if not message or len(message) > 2000:
+                return json_response({
+                    "success": False,
+                    "error": {
+                        "code": "INVALID_MESSAGE",
+                        "message": "Message must contain 1-2000 characters"
+                    }
+                }, 400, origin)
+
+            if language not in LANGUAGES:
+                language = "en"
+
+            api_key = getattr(self.env, "GEMINI_API_KEY", None)
+
+            if not api_key:
+                return json_response({
+                    "success": False,
+                    "error": {
+                        "code": "AI_NOT_CONFIGURED",
+                        "message": "AI service is not configured"
+                    }
+                }, 503, origin)
+
+            prompt = f"""
+You are Dupatix AI Assistant.
+
+Company:
+Dupatix Technologies Private Limited.
+
+Website:
+www.dupatix.com
+
+Business areas:
+- Enterprise IT consulting
+- IT staffing
+- Technology recruitment
+- Cloud solutions
+- SAP consulting
+- Dupatix Academy
+- Generative AI
+- Retrieval-Augmented Generation (RAG)
+- Enterprise AI solutions
+
+Respond in {LANGUAGES[language]}.
+
+Instructions:
+1. Use professional corporate language.
+2. Keep responses concise and helpful.
+3. Do not invent company achievements or partnerships.
+4. Do not claim access to private company records.
+5. Do not disclose confidential information.
+6. For business enquiries, direct users to the contact page.
+7. If information is unavailable, say so clearly.
+
+User question:
+{message}
+"""
+
+            payload = {
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [{"text": prompt}]
+                    }
+                ],
+                "generationConfig": {
+                    "maxOutputTokens": 600,
+                    "temperature": 0.5
+                }
             }
-        }, status=404)
+
+            options = to_js({
+                "method": "POST",
+                "headers": {
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": str(api_key)
+                },
+                "body": json.dumps(payload)
+            }, dict_converter=Object.fromEntries)
+
+            upstream = await js_fetch(GEMINI_URL, options)
+
+            if not upstream.ok:
+                return json_response({
+                    "success": False,
+                    "error": {
+                        "code": "AI_UPSTREAM_ERROR",
+                        "message": "AI service is temporarily unavailable"
+                    }
+                }, 502, origin)
+
+            result = await upstream.json()
+            result = result.to_py() if hasattr(result, "to_py") else result
+
+            candidates = result.get("candidates", [])
+
+            if not candidates:
+                raise ValueError("No AI response")
+
+            parts = candidates[0].get("content", {}).get("parts", [])
+
+            reply = "\n".join(
+                part.get("text", "")
+                for part in parts
+                if isinstance(part, dict)
+            ).strip()
+
+            if not reply:
+                raise ValueError("Empty AI response")
+
+            return json_response({
+                "success": True,
+                "reply": reply,
+                "language": language
+            }, origin=origin)
+
+        except Exception:
+            return json_response({
+                "success": False,
+                "error": {
+                    "code": "AI_UNAVAILABLE",
+                    "message": "Unable to process your request"
+                }
+            }, 503, origin)
