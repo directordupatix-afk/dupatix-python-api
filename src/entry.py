@@ -11,7 +11,7 @@ from workers import Response, WorkerEntrypoint
 
 # Set GEMINI_MODEL as a non-secret Worker variable after verifying model availability.
 DEFAULT_MODEL = "gemini-3.8-flash"
-GEMINI_TIMEOUT_SECONDS = 10
+GEMINI_TIMEOUT_SECONDS = 25
 ALLOWED_ORIGIN = "https://www.dupatix.com"
 LANGUAGES = {
     "en": "English", "te": "Telugu", "kn": "Kannada",
