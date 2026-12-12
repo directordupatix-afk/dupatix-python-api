@@ -124,7 +124,7 @@ class Default(WorkerEntrypoint):
             payload = {
                 "systemInstruction": {"parts": [{"text": system_context}]},
                 "contents": [{"role": "user", "parts": [{"text": message}]}],
-                "generationConfig": {"maxOutputTokens": 400, "temperature": 0.5},
+                "generationConfig": {"maxOutputTokens": 1024, "temperature": 0.5},
             }
             controller = AbortController.new()
             options = to_js({
@@ -145,7 +145,7 @@ class Default(WorkerEntrypoint):
                 controller.abort()
                 print(f"chat: upstream timeout after {GEMINI_TIMEOUT_SECONDS}s")
                 return error_response(
-                    "AI_TIMEOUT", "The Gemini request timed out after 10 seconds. Please try again.",
+                    "AI_TIMEOUT", f"The Gemini request timed out after {GEMINI_TIMEOUT_SECONDS} seconds. Please try again.",
                     504, origin, retryable=True,
                 )
             except Exception as exc:
@@ -176,6 +176,17 @@ class Default(WorkerEntrypoint):
             try:
                 result = as_python(await asyncio.wait_for(upstream.json(), timeout=3))
                 candidates = result.get("candidates", [])
+                finish_reason = candidates[0].get("finishReason", "") if candidates else ""
+
+if finish_reason == "MAX_TOKENS":
+    print("chat: Gemini response reached output token limit")
+    return error_response(
+        "AI_RESPONSE_TRUNCATED",
+        "The AI response was incomplete. Please try a shorter question.",
+        502,
+        origin,
+        retryable=True,
+    )
                 parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
                 reply = "\n".join(
                     part.get("text", "") for part in parts if isinstance(part, dict)
