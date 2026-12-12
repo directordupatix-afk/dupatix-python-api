@@ -1,4 +1,4 @@
-"""Dupatix Cloudflare Python Worker: Gemini chat with bounded upstream latency."""
+"""Dupatix Cloudflare Python Worker: Gemini chat with bounded upstream latency.""" 
 
 import asyncio
 import json
