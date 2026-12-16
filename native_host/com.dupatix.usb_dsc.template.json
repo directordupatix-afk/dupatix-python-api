@@ -1,0 +1,9 @@
+{
+  "name": "com.dupatix.usb_dsc",
+  "description": "DUPATIX native DSC connector development host",
+  "path": "REPLACE_WITH_ABSOLUTE_PATH_TO_PACKAGED_HOST_EXECUTABLE",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://REPLACE_WITH_EXTENSION_ID/"
+  ]
+}
