@@ -1,41 +1,71 @@
-"""Native Messaging stdio host, fail closed. No PIN, signing or certificates exposed."""
+"""DUPATIX Native Messaging host: strict, fail-closed protocol integration.
+No signing, certificates, PIN handling or pairing API is exposed yet.
+"""
 import json
 import struct
 import sys
+try:
+    from .request_policy import validate_request, PolicyError
+except ImportError:
+    from request_policy import validate_request, PolicyError
+
+MAX_INPUT = 65536
+MAX_OUTPUT = 1024 * 1024
 CHANNEL = 'dupatix.hrms.usb_dsc.v1'
-MAX_MESSAGE = 65536
 
 def process(req):
-    if not isinstance(req, dict) or req.get('channel') != CHANNEL or req.get('action') not in ('HANDSHAKE','LIST_CERTIFICATES'):
+    if not isinstance(req, dict):
         return None
-    request_id, nonce = req.get('requestId'), req.get('sessionNonce')
-    if not all(isinstance(x,str) and 0 < len(x) <= 128 for x in (request_id,nonce)):
+    request_id = req.get('requestId')
+    nonce = req.get('sessionNonce')
+    try:
+        validate_request(req)
+    except (PolicyError, ValueError, TypeError):
+        # Do not echo unvalidated request identifiers or secrets.
         return None
-    if req.get('origin') != 'https://www.dupatix.com':
-        return None
-    return {'channel':CHANNEL,'direction':'extension_to_page','kind':'RESPONSE',
-            'requestId':request_id,'sessionNonce':nonce,'ok':False,'authenticated':False,
-            'status':'disconnected','hostVersion':'0.1.0',
-            'error':{'code':'NATIVE_PAIRING_REQUIRED','message':'Native pairing is not configured.'}}
+    return {
+        'channel': CHANNEL,
+        'direction': 'extension_to_page',
+        'kind': 'RESPONSE',
+        'requestId': request_id,
+        'sessionNonce': nonce,
+        'ok': False,
+        'authenticated': False,
+        'status': 'disconnected',
+        'hostVersion': '0.2.0',
+        'error': {'code': 'PAIRING_NOT_CONNECTED',
+                  'message': 'Native pairing and signing are not yet connected.'},
+    }
 
 def read_message(stream):
     header = stream.read(4)
-    if len(header) != 4: return None
-    size = struct.unpack('<I',header)[0]
-    if size > MAX_MESSAGE or size == 0: return None
-    raw = stream.read(size)
-    if len(raw) != size: return None
-    try: return json.loads(raw.decode('utf-8'))
-    except (ValueError,UnicodeError): return None
+    if len(header) != 4:
+        return None
+    length = struct.unpack('<I', header)[0]
+    if not 0 < length <= MAX_INPUT:
+        return None
+    raw = stream.read(length)
+    if len(raw) != length:
+        return None
+    try:
+        return json.loads(raw.decode('utf-8'))
+    except (ValueError, UnicodeError):
+        return None
 
 def write_message(stream, message):
-    data = json.dumps(message,separators=(',',':')).encode('utf-8')
-    if len(data) > 1024*1024: raise ValueError('Response too large')
-    stream.write(struct.pack('<I',len(data))+data)
+    data = json.dumps(message, separators=(',', ':')).encode('utf-8')
+    if len(data) > MAX_OUTPUT:
+        raise ValueError('Native Messaging response too large')
+    stream.write(struct.pack('<I', len(data)))
+    stream.write(data)
     stream.flush()
 
 def main():
-    req = read_message(sys.stdin.buffer)
-    res = process(req)
-    if res is not None: write_message(sys.stdout.buffer,res)
-if __name__ == '__main__': main()
+    # A single request per host invocation, suitable for sendNativeMessage.
+    request = read_message(sys.stdin.buffer)
+    response = process(request)
+    if response is not None:
+        write_message(sys.stdout.buffer, response)
+
+if __name__ == '__main__':
+    main()
