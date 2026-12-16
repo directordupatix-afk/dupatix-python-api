@@ -1,41 +1,25 @@
-"""Fail-closed local bridge API for future native desktop pairing.
-
-Native UI approval is deliberately NOT exposed as a browser-accessible route.
-"""
-from fastapi import FastAPI, Header, Request
+"""Localhost diagnostics. Browser signing stays disabled until trusted pairing is wired."""
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from .pairing import PairingManager
-from .approval import ApprovalManager
-
-ORIGIN = 'https://www.dupatix.com'
-app = FastAPI(title='DUPATIX local DSC bridge', docs_url=None, redoc_url=None, openapi_url=None)
-pairings = PairingManager()
-approvals = ApprovalManager()
-
+app=FastAPI(title='DUPATIX Windows DSC Connector',docs_url=None,redoc_url=None,openapi_url=None)
+ORIGIN='https://www.dupatix.com'
 @app.middleware('http')
-async def local_only(request: Request, call_next):
-    client = request.client.host if request.client else ''
-    if client not in ('127.0.0.1', '::1', 'testclient'):
-        return JSONResponse({'error':'LOOPBACK_ONLY'},status_code=403)
-    host = request.headers.get('host', '').split(':')[0].strip('[]').lower()
-    if host not in ('127.0.0.1', 'localhost', '::1', 'testserver'):
-        return JSONResponse({'error':'INVALID_HOST'},status_code=403)
-    origin = request.headers.get('origin')
-    if origin is not None and origin != ORIGIN:
+async def guard(request:Request,call_next):
+    client=request.client.host if request.client else ''
+    host=request.headers.get('host','').split(':')[0].strip('[]').lower()
+    if client not in ('127.0.0.1','::1','testclient') or host not in ('localhost','127.0.0.1','::1','testserver'):
+        return JSONResponse({'error':'LOCAL_ONLY'},status_code=403)
+    if request.headers.get('origin') not in (None,ORIGIN):
         return JSONResponse({'error':'ORIGIN_DENIED'},status_code=403)
-    if request.method != 'GET':
-        return JSONResponse({'error':'METHOD_NOT_ALLOWED'},status_code=405)
-    response = await call_next(request)
-    response.headers['Cache-Control'] = 'no-store'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
-    # No CORS authorization: pairing protocol is not connected to the browser yet.
+    if request.method!='GET':
+        return JSONResponse({'error':'METHOD_DISABLED'},status_code=405)
+    response=await call_next(request)
+    response.headers['Cache-Control']='no-store'
+    response.headers['X-Content-Type-Options']='nosniff'
     return response
-
 @app.get('/health')
 async def health():
-    return {'status':'online','paired':False,'signingEnabled':False,
-            'message':'Native pairing and user consent are not connected to browser API'}
-
+    return {'status':'online','paired':False,'signingEnabled':False,'message':'Native pairing and browser authorization not connected'}
 @app.get('/capabilities')
 async def capabilities():
-    return {'platforms':['windows','macos','linux'],'usb':False,'signing':False,'certificates':[]}
+    return {'platform':'windows','usb':False,'certificates':[],'signing':False}
