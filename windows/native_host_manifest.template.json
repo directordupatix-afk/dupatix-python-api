@@ -1,0 +1,7 @@
+{
+  "name": "com.dupatix.usb_dsc",
+  "description": "DUPATIX Windows USB DSC Native Host (development)",
+  "path": "C:\Program Files\DUPATIX DSC\dupatix-dsc-native-host.exe",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://REPLACE_WITH_APPROVED_EXTENSION_ID/"]
+}
