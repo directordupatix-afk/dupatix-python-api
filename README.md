@@ -1,24 +1,21 @@
-# DUPATIX modular Python Worker
+# DUPATIX USB DSC bridge starter (Windows, macOS, Linux)
 
-This is a code-organization-only split of the provided working `src/entry.py`.
+This is a **separate local desktop component**, NOT Cloudflare Worker code. Keep this folder in its own repository or in a top-level `usb-dsc-bridge/` folder, **not** inside `src/` of `dupatix-python-api`.
 
-- `src/entry.py`: WorkerEntrypoint, URL routing
-- `src/common/responses.py`: constants, CORS, JSON responses, validation
-- `src/chatbot/gemini.py`: existing Gemini prompt and chat logic
-- `src/hrms/auth.py`: administrator credentials, HMAC sessions
-- `src/hrms/routes.py`: existing protected HRMS endpoints
+## Included
+- Platform detection for Windows, macOS and Linux
+- Validation of a configured vendor PKCS#11 library path
+- Strict allowed-origin and ephemeral session primitives
+- Explicit fail-closed token adapter contracts
+- Unit tests
 
-## Install in GitHub
-1. Extract ZIP on your computer.
-2. Open the **backend** `dupatix-python-api` repository.
-3. Upload the entire extracted `src` folder's contents, preserving paths, in **one commit**. Replace `src/entry.py` at the same time as adding new files.
-4. Keep `wrangler.toml` unchanged (`main = "src/entry.py"`). No new secrets, D1 database, or packages are required.
-5. After Cloudflare deployment, check `/api/health`, chatbot, HRMS login, eSign and DSC status.
-6. If deployment fails, revert that commit to the previously working version.
+## Test
+`python -m unittest discover -s tests -v`
 
-## Limitations
-- Python syntax validation is completed, but Cloudflare runtime deployment is not tested here.
-- The existing 15-minute stateless tokens are not revocable before expiry; logout clears frontend state only.
-- Login rate limiting should be enforced separately at Cloudflare edge.
-- eSign activity persistence is still unavailable (503), and DSC remains disabled.
-- Client-side multi-page eSign is untouched by this backend refactor.
+## Run diagnostic
+`python -m bridge.cli`
+
+Optionally set `DUPATIX_PKCS11_LIBRARY` to the installed vendor middleware library path. Do not set a token PIN as an environment variable. The diagnostic does not load the library or detect real tokens.
+
+## Before any real signing
+Implement a native desktop app/service with explicit user approval, pairing, per-request consent, strict loopback binding, CSRF/origin protections, short-lived scoped authorization, request-size limits, and a reviewed PKCS#11 + pyHanko implementation. Protect PIN entry within the native app and do not expose PINs or keys to browser JavaScript or Cloudflare. Browser-to-localhost restrictions vary by browser and OS. Cloud signing needs a separate authorized provider adapter. No live signing or verification is enabled by this starter.
