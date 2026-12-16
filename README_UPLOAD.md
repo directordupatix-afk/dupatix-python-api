@@ -1,9 +1,18 @@
-# DUPATIX USB DSC Phase 7: pairing and consent primitives
+# DUPATIX USB DSC Phase 8: native consent UI foundation
 
-Upload `desktop_bridge/app.py`, `desktop_bridge/run.py`, `desktop_bridge/pairing.py`, `desktop_bridge/approval.py` into existing `desktop_bridge/`. The first two replace prior files. Upload `tests/test_phase7.py` into `tests/`. The included `requirements-desktop.txt` matches the existing dependency file and does not need replacing.
+Upload the three **new** files to your existing repository `desktop_bridge/`:
+- `native_ui.py`
+- `pin_prompt.py`
+- `native_workflow.py`
 
-**This is NOT a functioning browser-to-USB signing integration.** The pairing manager and document-bound approval manager are tested internal primitives only. Native UI approval is not wired, and no browser-accessible pairing or signing endpoints exist. `/health` continues to report signing disabled. Never expose an approval route to an unpaired browser client.
+Upload `tests/test_native_workflow.py` to existing `tests/`.
 
-Remaining: signed native installer and trusted native approval UI; browser/localhost transport design (TLS and Private Network Access); secure challenge and CSRF protection; token/PIN native UI; PDF signing and verification runtime tests with SoftHSM2; cross-platform packaging; provider integration and auditing. Do not deploy to Cloudflare or public cloud. Do not expose localhost service on 0.0.0.0.
+The included `desktop_bridge/approval.py` is a test fixture copy of the Phase 7 approval implementation. **Do not replace your existing approval.py** with it. The real Phase 7 file remains in your repository.
 
-Run tests: `python -m unittest discover -s tests -p test_phase7.py -v`.
+This package provides a Tkinter desktop pairing display, per-document approval dialog, local masked PIN prompt, and a native-only coordinator that can call the previously uploaded `bridge/pdf_signer.py` function when explicitly wired. It does **not** add a browser API, native installer, certificate selector UI, USB token detection, secure pairing transport, or PDF download workflow.
+
+The unit tests use a **mock signer**. They do not produce a real cryptographic PDF signature. PIN is handled in local process memory; Python cannot guarantee immediate zeroization of immutable strings. For production, consider token middleware PIN dialogs or native secure buffers.
+
+Do not deploy this desktop code to Cloudflare or a public server. A desktop GUI requires a local interactive OS session; cloud execution cannot show a user approval dialog.
+
+Run `python -m unittest discover -s tests -p test_native_workflow.py -v` in a development environment. This package was tested against the Phase 7 approval contract.
