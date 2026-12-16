@@ -1,10 +1,14 @@
-# DUPATIX Native Messaging: authenticated-session primitives
+# DUPATIX Native Messaging host integration patch
 
-Upload the two new files to `native_host/` and `test_auth_session.py` to `tests/`.
-No existing files need replacement. No frontend changes or Cloudflare deployment.
+Upload/replace:
+- `native_host/host.py` (replace existing)
+- `extension/background.js` (replace existing)
+- `tests/test_host_integration.py` (new)
 
-This adds native-approved, single-use pairing codes, 10-minute session tokens, request replay detection, and strict action/origin validation. Six negative/contract unit tests are included.
+Keep the existing `native_host/request_policy.py` and `native_host/auth_session.py` untouched. No frontend or Cloudflare changes. No deployment to Cloudflare.
 
-**Important:** These are security primitives only. They are NOT yet wired into `native_host/host.py` or the browser extension. A native UI must display and approve pairing; an extension identity and trusted native-host installation must be validated. A webpage-provided code or nonce alone does not authenticate a host. The request policy intentionally blocks SIGN_PDF. Real PDF signing, chunked transport integration and installers remain pending.
+This connects the native host request handler to the existing strict request policy, and aligns the extension service worker with that handler. All responses remain **unauthenticated and disconnected**. SIGN_PDF is deliberately blocked. The previously uploaded pairing/session and document-transfer modules are **not yet connected**. This is a protocol integration checkpoint, not end-to-end signing.
 
-Run: `python -m unittest discover -s tests -p test_auth_session.py -v`.
+IMPORTANT: Chrome Native Messaging `sendNativeMessage` launches a new host process per message, so in-memory pairing sessions do not persist between requests. Actual pairing and chunk transfer require a long-lived `connectNative` port and trusted native application session lifecycle. Browser-provided nonces do not authenticate the native host. Never claim signing is ready until a secure native consent flow and real cryptographic tests pass.
+
+Test: `python -m unittest discover -s tests -p test_host_integration.py -v`.
