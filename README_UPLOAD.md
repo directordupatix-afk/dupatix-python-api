@@ -1,27 +1,21 @@
-# DUPATIX USB DSC integration package
+# DUPATIX USB DSC Desktop Bridge: Phase 6
 
-**Upload only these replacement files to the existing `bridge/` folder:**
-- `bridge/token_adapter.py` (replaces previous placeholder)
-- `bridge/security.py` (replaces existing file with compatible primitives)
-- `bridge/certificate_manager.py` (new)
-- `bridge/pdf_signer.py` (new)
+Upload the **entire `desktop_bridge/` folder** and `tests/test_desktop_bridge.py` into the repository root, plus `requirements-desktop.txt` at the root. Do not overwrite the existing `bridge/` package or any Cloudflare `src/` files.
 
-Upload `tests/test_signing.py` to `tests/` and `requirements-usb.txt` to the repository root.
-Do not upload files into Cloudflare `src/`. Do not deploy this package to Cloudflare Workers.
+This is a loopback-only **diagnostic scaffold**, NOT an installable desktop app and NOT a working signing bridge. The `/health` and `/capabilities` endpoints deliberately report signing disabled. No certificate or PIN data is exposed and no signing endpoint exists.
 
-## What is implemented
-- Read-only PKCS#11 X.509 certificate enumeration, with metadata
-- Hardware-backed PDF signing integration using pyHanko's PKCS11Signer
-- Fail-closed input validation and local-only PIN parameter
-- Unit tests for negative/security cases
+Run locally in an isolated development environment with Python 3.12+:
+1. Install requirements: `python -m pip install -r requirements-desktop.txt`
+2. Run: `python -m desktop_bridge.run`
+3. Check: `http://127.0.0.1:8765/health`
+4. Tests: `python -m unittest discover -s tests -p test_desktop_bridge.py -v`
 
-## Not yet implemented or verified
-- The `python-pkcs11` and `pyHanko` packages were NOT available in the build environment, so real PKCS#11 signing has NOT been executed or verified. API compatibility must be checked against installed versions.
-- No native desktop app, local HTTP bridge, secure pairing, explicit consent screen, OS installer, certificate trust validation or real SoftHSM2 integration is included.
-- No production USB DSC signing is enabled. Real device and middleware compatibility remains untested.
-- A certificate's public metadata alone does not prove trust or valid key usage.
+## Remaining before real USB signing
+- Native desktop GUI with explicit per-document approval and local PIN entry
+- Secure browser pairing with challenge/response, short-lived scoped tokens, CSRF protections and request binding to PDF hash
+- Browser Private Network Access compatibility and origin restrictions across Windows/macOS/Linux
+- PKCS#11 discovery and pyHanko signing integration with real test token or SoftHSM2
+- Signed-PDF verification, download and audit events
+- OS-specific signed installers and auto-update security
 
-## Local/cloud development
-This is a native bridge module, not a public cloud service. Use a dedicated isolated development environment with SoftHSM2 and test certificates. Never put a real token PIN, private key, or development credentials into GitHub, browser JS, or Cloudflare. A native app must collect PIN locally and require user approval for each document.
-
-Run basic unit tests from repository root: `python -m unittest discover -s tests -p test_signing.py -v`.
+**Never expose this loopback service on a public interface.** Do not deploy it to Cloudflare or Cloud Run. It does not alter the working chatbot, HRMS or eSign modules.
