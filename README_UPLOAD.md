@@ -1,18 +1,13 @@
-# DUPATIX USB DSC Phase 8: native consent UI foundation
+# DUPATIX USB DSC Phase 9 integration package
 
-Upload the three **new** files to your existing repository `desktop_bridge/`:
-- `native_ui.py`
-- `pin_prompt.py`
-- `native_workflow.py`
+Upload `desktop_bridge/integration.py` and `desktop_bridge/verification.py` into your existing `desktop_bridge/` folder, and `tests/test_phase9.py` into `tests/`.
 
-Upload `tests/test_native_workflow.py` to existing `tests/`.
+No existing files are replaced. No changes to Cloudflare `src/`, Gemini, HRMS, eSign or frontend. Do NOT deploy this code to Cloudflare.
 
-The included `desktop_bridge/approval.py` is a test fixture copy of the Phase 7 approval implementation. **Do not replace your existing approval.py** with it. The real Phase 7 file remains in your repository.
+The integration calls your previously uploaded `bridge/token_adapter.py`, `bridge/pdf_signer.py`, `desktop_bridge/native_workflow.py` and approval/UI modules. Verification inspects signatures using pyHanko, but production trust policy and revocation are NOT configured.
 
-This package provides a Tkinter desktop pairing display, per-document approval dialog, local masked PIN prompt, and a native-only coordinator that can call the previously uploaded `bridge/pdf_signer.py` function when explicitly wired. It does **not** add a browser API, native installer, certificate selector UI, USB token detection, secure pairing transport, or PDF download workflow.
+This is **native-only integration code**, not end-to-end browser signing. The desktop HTTP bridge intentionally still has NO browser-accessible signing route. Native UI pairing and approval remain unconnected to an authenticated browser transport. No real SoftHSM2 or hardware cryptographic signing has been run here; only mock/negative tests pass.
 
-The unit tests use a **mock signer**. They do not produce a real cryptographic PDF signature. PIN is handled in local process memory; Python cannot guarantee immediate zeroization of immutable strings. For production, consider token middleware PIN dialogs or native secure buffers.
+Before declaring Phase 9 complete: install pyHanko and python-pkcs11 in an isolated development environment; create a SoftHSM2 test token and certificate; perform real sign + verify tests; design authenticated browser-to-local transport with origin/PNA/CSRF defenses and native consent; review PKCS#11 signer compatibility; build secure signed-PDF handoff. Never send a token PIN to the website or Cloudflare.
 
-Do not deploy this desktop code to Cloudflare or a public server. A desktop GUI requires a local interactive OS session; cloud execution cannot show a user approval dialog.
-
-Run `python -m unittest discover -s tests -p test_native_workflow.py -v` in a development environment. This package was tested against the Phase 7 approval contract.
+Run `python -m unittest discover -s tests -p test_phase9.py -v` from repository root (with the previous modules installed).
