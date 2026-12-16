@@ -1,6 +1,4 @@
-"""DUPATIX Native Messaging host: strict, fail-closed protocol integration.
-No signing, certificates, PIN handling or pairing API is exposed yet.
-"""
+"""Persistent native messaging transport. Signing intentionally disabled."""
 import json
 import struct
 import sys
@@ -9,63 +7,59 @@ try:
 except ImportError:
     from request_policy import validate_request, PolicyError
 
-MAX_INPUT = 65536
-MAX_OUTPUT = 1024 * 1024
+MAX_IN = 65536
+MAX_OUT = 1024 * 1024
 CHANNEL = 'dupatix.hrms.usb_dsc.v1'
 
-def process(req):
-    if not isinstance(req, dict):
-        return None
-    request_id = req.get('requestId')
-    nonce = req.get('sessionNonce')
-    try:
-        validate_request(req)
-    except (PolicyError, ValueError, TypeError):
-        # Do not echo unvalidated request identifiers or secrets.
-        return None
-    return {
-        'channel': CHANNEL,
-        'direction': 'extension_to_page',
-        'kind': 'RESPONSE',
-        'requestId': request_id,
-        'sessionNonce': nonce,
-        'ok': False,
-        'authenticated': False,
-        'status': 'disconnected',
-        'hostVersion': '0.2.0',
-        'error': {'code': 'PAIRING_NOT_CONNECTED',
-                  'message': 'Native pairing and signing are not yet connected.'},
-    }
-
-def read_message(stream):
+def read_frame(stream):
     header = stream.read(4)
+    if not header:
+        return None
     if len(header) != 4:
-        return None
+        raise ValueError('Incomplete frame header')
     length = struct.unpack('<I', header)[0]
-    if not 0 < length <= MAX_INPUT:
-        return None
+    if not 0 < length <= MAX_IN:
+        raise ValueError('Invalid frame length')
     raw = stream.read(length)
     if len(raw) != length:
-        return None
+        raise ValueError('Incomplete frame')
     try:
         return json.loads(raw.decode('utf-8'))
-    except (ValueError, UnicodeError):
-        return None
+    except (ValueError, UnicodeError) as exc:
+        raise ValueError('Invalid JSON frame') from exc
 
-def write_message(stream, message):
+def write_frame(stream, message):
     data = json.dumps(message, separators=(',', ':')).encode('utf-8')
-    if len(data) > MAX_OUTPUT:
-        raise ValueError('Native Messaging response too large')
-    stream.write(struct.pack('<I', len(data)))
-    stream.write(data)
+    if len(data) > MAX_OUT:
+        raise ValueError('Output frame too large')
+    stream.write(struct.pack('<I', len(data)) + data)
     stream.flush()
 
+def handle_request(message):
+    try:
+        validate_request(message)
+    except (PolicyError, TypeError, ValueError, AttributeError):
+        return None
+    return {'channel': CHANNEL, 'direction': 'extension_to_page', 'kind': 'RESPONSE',
+            'requestId': message['requestId'], 'sessionNonce': message['sessionNonce'],
+            'ok': False, 'authenticated': False, 'status': 'disconnected',
+            'hostVersion': '0.3.0', 'error': {'code': 'NATIVE_AUTH_NOT_CONNECTED',
+            'message': 'Persistent transport is active; native pairing is not connected.'}}
+
+def serve(reader, writer):
+    while True:
+        try:
+            message = read_frame(reader)
+        except ValueError:
+            break
+        if message is None:
+            break
+        response = handle_request(message)
+        if response is not None:
+            write_frame(writer, response)
+
 def main():
-    # A single request per host invocation, suitable for sendNativeMessage.
-    request = read_message(sys.stdin.buffer)
-    response = process(request)
-    if response is not None:
-        write_message(sys.stdout.buffer, response)
+    serve(sys.stdin.buffer, sys.stdout.buffer)
 
 if __name__ == '__main__':
     main()
